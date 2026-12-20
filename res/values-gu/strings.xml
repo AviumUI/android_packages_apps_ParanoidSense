@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">પેરનોઇડ સેન્સ </string>
     <string name="face_enroll_title">તમારા ચહેરાને કેમેરા ના કેન્દ્રમાં રાખો</string>
     <string name="face_enroll_description">સ્થિર રહો, અને ખાતરી કરો કે તમે સારી રીતે પ્રકાશિત વાતાવરણમાં છો</string>
     <string name="face_try_again_title">તમારો ચહેરો કેપ્ચર કરી શકાયો નથી</string>

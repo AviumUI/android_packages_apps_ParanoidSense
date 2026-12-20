@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Centra tu cara en la cámara</string>
     <string name="face_enroll_description">Mantenga presionado, y asegúrese de que está en un ambiente bien iluminado</string>
     <string name="face_try_again_title">No se pudo capturar tu cara</string>

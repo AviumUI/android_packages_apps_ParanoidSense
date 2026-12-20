@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">얼굴을 카메라 중앙에 맞춰주세요</string>
     <string name="face_enroll_description">가만히 있는 상태에서, 조명이 잘 들어오는 환경에 있는지 확인하세요</string>
     <string name="face_try_again_title">얼굴을 인식할 수 없습니다</string>

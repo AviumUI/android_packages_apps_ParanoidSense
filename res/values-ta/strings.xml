@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">பேரணாய்ட் உணர்வுஉணர்வு</string>
     <string name="face_enroll_title">வட்டத்தின் மையத்தில் முகத்தைக் காட்டவும்</string>
     <string name="face_enroll_description">நிலையாக இருங்கள், நீங்கள் நன்கு ஒளிரும் சூழலில் இருப்பதை உறுதிப்படுத்திக் கொள்ளுங்கள்</string>
     <string name="face_try_again_title">உங்கள் முகத்தைப் படம்பிடிக்க முடியவில்லை</string>

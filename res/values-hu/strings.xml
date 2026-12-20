@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Helyezze arcát középre</string>
     <string name="face_enroll_description">Fogja stabilan az eszközt, és győződjön meg arról, hogy jól megvilágított környezetben tartózkodik</string>
     <string name="face_try_again_title">Nem sikerült rögzíteni az arcot</string>

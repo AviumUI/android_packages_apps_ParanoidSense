@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
+    <string name="app_name">人脸解锁</string>
     <string name="face_enroll_title">请将你的面部正对手机</string>
     <string name="face_enroll_description">保持设备静止，并确保您处于光线充足的环境中</string>
     <string name="face_try_again_title">无法捕捉到您的面部</string>

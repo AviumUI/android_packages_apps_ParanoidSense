@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Doze</string>
     <string name="face_enroll_title">Centrera ditt ansikte i kameran</string>
     <string name="face_enroll_description">Håll stilla, och se till att du är i en väl upplyst miljö</string>
     <string name="face_try_again_title">Kunde inte fånga ditt ansikte</string>
