@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Yüzünüzü kamerada ortalayın</string>
     <string name="face_enroll_description">Kıpırdamayın ve iyi aydınlatılmış bir ortamda olduğunuzdan emin olun</string>
     <string name="face_try_again_title">Yüzünüzü yakalanamadı</string>

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Pusatkan wajah anda pada kamera</string>
     <string name="face_enroll_description">Tahan sejenak, dan pastikan anda di tempat yg cukup terang</string>
     <string name="face_try_again_title">Tidak dapat memotret wajah anda</string>

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Umístěte obličej do středu kruhu</string>
     <string name="face_enroll_description">Nehýbejte se a ujistěte se, že jste v dobře osvětleném prostředí</string>
     <string name="face_try_again_title">Obličej nelze zachytit</string>

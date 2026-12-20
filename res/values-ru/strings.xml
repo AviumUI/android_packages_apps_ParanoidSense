@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Отцентрируйте свое лицо в камере</string>
     <string name="face_enroll_description">Не двигайтесь и убедитесь, что вы находитесь в хорошо освещенном месте</string>
     <string name="face_try_again_title">Не удалось отсканировать ваше лицо</string>

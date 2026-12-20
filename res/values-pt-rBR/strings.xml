@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Centralize seu rosto no círculo</string>
     <string name="face_enroll_description">Fique parado e certifique-se de estar em um ambiente bem iluminado</string>
     <string name="face_try_again_title">Não foi possível capturar seu rosto</string>

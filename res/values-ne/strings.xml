@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid डोज</string>
     <string name="face_enroll_title">आफ्नो अनुहार वृतको बिचमा पार्नुहोस्</string>
     <string name="face_enroll_description">स्थिर होल्ड गर्नुहोस्, र निश्चित गर्नुहोस् कि तपाईं राम्रोसँग उज्यालो वातावरणमा हुनुहुन्छ</string>
     <string name="face_try_again_title">तपाईंको अनुहार खिच्न सकिएन</string>

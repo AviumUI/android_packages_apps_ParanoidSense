@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Paranoid Sense</string>
     <string name="face_enroll_title">Gesicht im Kreis halten</string>
     <string name="face_enroll_description">Halte still und stelle sicher, dass du in einer gut beleuchteten Umgebung bist</string>
     <string name="face_try_again_title">Gesicht konnte nicht erfasst werden</string>
