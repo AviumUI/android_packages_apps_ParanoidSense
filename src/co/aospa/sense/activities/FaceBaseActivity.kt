@@ -1,9 +1,11 @@
 package co.aospa.sense.activities
 
 import android.content.Intent
+import android.content.res.Resources
 import android.os.Bundle
 import android.text.TextUtils
 import android.widget.TextView
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import co.aospa.sense.R
 import co.aospa.sense.util.Constants
@@ -18,10 +20,13 @@ abstract class FaceBaseActivity : AppCompatActivity() {
     protected var mUserId = 0
 
     override fun onCreate(bundle: Bundle?) {
-        super.onCreate(bundle)
-
-        setTheme(ThemeHelper.getSuwDefaultTheme(applicationContext))
+        setTheme(com.google.android.setupdesign.R.style.SudThemeGlifExpressive_DayNight)
         ThemeHelper.trySetDynamicColor(this)
+        if (ThemeHelper.shouldApplyGlifExpressiveStyle(applicationContext)) {
+            ThemeHelper.trySetSuwTheme(this)
+        }
+        enableEdgeToEdge()
+        super.onCreate(bundle)
 
         mToken = intent.getByteArrayExtra(Constants.EXTRA_KEY_CHALLENGE_TOKEN)
         if (bundle != null && mToken == null) {
@@ -29,6 +34,11 @@ abstract class FaceBaseActivity : AppCompatActivity() {
             mToken = bundle.getByteArray(Constants.EXTRA_KEY_CHALLENGE_TOKEN)
             mUserId = bundle.getInt(Intent.EXTRA_USER_ID)
         }
+    }
+
+    override fun onApplyThemeResource(theme: Resources.Theme, resid: Int, first: Boolean) {
+        theme.applyStyle(R.style.SetupWizardPartnerResource, true)
+        super.onApplyThemeResource(theme, resid, first)
     }
 
     override fun onSaveInstanceState(bundle: Bundle) {

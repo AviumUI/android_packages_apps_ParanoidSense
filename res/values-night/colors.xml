@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="theme_accent_200">@android:color/system_primary_container_dark</color>
+    <color name="theme_accent_primary">@android:color/system_primary_dark</color>
+    <color name="face_enroll_progress_track">@android:color/system_surface_container_highest_dark</color>
+    <color name="face_enroll_progress_active">@android:color/system_primary_dark</color>
+    <color name="face_enroll_error">@android:color/system_error_dark</color>
+</resources>

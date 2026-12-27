@@ -3,7 +3,6 @@ package co.aospa.sense.activities
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
-import android.content.res.Resources
 import android.hardware.Camera
 import android.hardware.face.FaceManager
 import android.media.AudioAttributes
@@ -22,7 +21,6 @@ import co.aospa.sense.util.PreferenceHelper
 import co.aospa.sense.util.Util
 import co.aospa.sense.view.CircleSurfaceView
 import com.google.android.setupdesign.GlifLayout
-import com.google.android.setupdesign.util.ThemeHelper
 
 
 open class EnrollActivity : FaceBaseActivity() {
@@ -165,9 +163,6 @@ open class EnrollActivity : FaceBaseActivity() {
     override fun onCreate(bundle: Bundle?) {
         super.onCreate(bundle)
 
-        setTheme(ThemeHelper.getSuwDefaultTheme(applicationContext))
-        ThemeHelper.trySetDynamicColor(this)
-
         mPreferenceHelper = PreferenceHelper(this)
         mHasCameraPermission = false
         mFaceManager = getSystemService(FaceManager::class.java)
@@ -188,11 +183,6 @@ open class EnrollActivity : FaceBaseActivity() {
             mHasCameraPermission = true
             if (Util.IS_DEBUG_LOGGING) Log.i(TAG, "hasCameraPermission: > M")
         }
-    }
-
-    override fun onApplyThemeResource(theme: Resources.Theme, resid: Int, first: Boolean) {
-        theme.applyStyle(R.style.SetupWizardPartnerResource, true)
-        super.onApplyThemeResource(theme, resid, first)
     }
 
     private fun init() {
