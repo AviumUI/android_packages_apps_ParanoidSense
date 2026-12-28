@@ -23,14 +23,27 @@ class CircleSurfaceView : SurfaceView {
     private val mRectF = RectF()
     private val mClipPath = Path()
     private val mEmphasizedInterpolator = PathInterpolator(0.2f, 0.0f, 0.0f, 1.0f)
+    private val mTrackColor: Int
+    private val mProgressColor: Int
 
-    constructor(context: Context?) : super(context)
-    constructor(context: Context?, attributeSet: AttributeSet?) : super(context, attributeSet)
+    constructor(context: Context?) : super(context) {
+        mTrackColor = this.context.getColor(R.color.face_enroll_progress_track)
+        mProgressColor = this.context.getColor(R.color.face_enroll_progress_active)
+    }
+
+    constructor(context: Context?, attributeSet: AttributeSet?) : super(context, attributeSet) {
+        mTrackColor = this.context.getColor(R.color.face_enroll_progress_track)
+        mProgressColor = this.context.getColor(R.color.face_enroll_progress_active)
+    }
+
     constructor(context: Context?, attributeSet: AttributeSet?, defStyleAttr: Int) : super(
         context,
         attributeSet,
         defStyleAttr,
-    )
+    ) {
+        mTrackColor = this.context.getColor(R.color.face_enroll_progress_track)
+        mProgressColor = this.context.getColor(R.color.face_enroll_progress_active)
+    }
 
     fun setProgress(progress: Float) {
         if (progress in 0.0f..100.0f) {
@@ -53,6 +66,12 @@ class CircleSurfaceView : SurfaceView {
         }
     }
 
+    override fun onDetachedFromWindow() {
+        mProgressAnimator?.cancel()
+        mProgressAnimator = null
+        super.onDetachedFromWindow()
+    }
+
     override fun draw(canvas: Canvas) {
         val centerX = measuredWidth / 2f
         val centerY = measuredHeight / 2f
@@ -64,16 +83,15 @@ class CircleSurfaceView : SurfaceView {
             centerY + radius,
         )
 
-        mRingPaint.color = context.getColor(R.color.face_enroll_progress_track)
+        mRingPaint.color = mTrackColor
         canvas.drawArc(mRectF, 270.0f, 360.0f, true, mRingPaint)
 
-        mRingPaint.color = context.getColor(R.color.face_enroll_progress_active)
+        mRingPaint.color = mProgressColor
         canvas.drawArc(mRectF, 270.0f, mProgress * 3.6f, true, mRingPaint)
 
         mClipPath.reset()
         mClipPath.addCircle(centerX, centerY, radius * 0.94f, Path.Direction.CCW)
         canvas.clipPath(mClipPath)
         super.draw(canvas)
-        invalidate()
     }
 }

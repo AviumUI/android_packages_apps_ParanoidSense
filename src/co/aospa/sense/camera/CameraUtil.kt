@@ -30,8 +30,8 @@ object CameraUtil {
 
     fun getCameraId(context: Context?): Int {
         val cameraIdProp = SystemProperties.get("ro.face.sense_service.camera_id")
-        if (cameraIdProp != null && cameraIdProp != "") {
-            return cameraIdProp.toInt()
+        if (!cameraIdProp.isNullOrEmpty()) {
+            cameraIdProp.toIntOrNull()?.let { return it }
         }
 
         try {
@@ -43,7 +43,7 @@ object CameraUtil {
                 val characteristics = cameraManager.getCameraCharacteristics(cameraId)
                 val orientation = characteristics.get(CameraCharacteristics.LENS_FACING)
                 if (orientation == CameraCharacteristics.LENS_FACING_FRONT) {
-                    return cameraId.toInt()
+                    cameraId.toIntOrNull()?.let { return it }
                 }
             }
         } catch (e: CameraAccessException) {

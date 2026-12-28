@@ -3,6 +3,7 @@ package co.aospa.sense.activities
 import android.content.Intent
 import android.content.res.Resources
 import android.os.Bundle
+import android.os.UserHandle
 import android.text.TextUtils
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
@@ -29,10 +30,13 @@ abstract class FaceBaseActivity : AppCompatActivity() {
         super.onCreate(bundle)
 
         mToken = intent.getByteArrayExtra(Constants.EXTRA_KEY_CHALLENGE_TOKEN)
-        if (bundle != null && mToken == null) {
-            mLaunchedConfirmLock = bundle.getBoolean(Constants.EXTRA_KEY_LAUNCHED_CONFIRM)
-            mToken = bundle.getByteArray(Constants.EXTRA_KEY_CHALLENGE_TOKEN)
-            mUserId = bundle.getInt(Intent.EXTRA_USER_ID)
+        mUserId = intent.getIntExtra(Intent.EXTRA_USER_ID, UserHandle.myUserId())
+        if (bundle != null) {
+            mUserId = bundle.getInt(Intent.EXTRA_USER_ID, mUserId)
+            if (mToken == null) {
+                mLaunchedConfirmLock = bundle.getBoolean(Constants.EXTRA_KEY_LAUNCHED_CONFIRM)
+                mToken = bundle.getByteArray(Constants.EXTRA_KEY_CHALLENGE_TOKEN)
+            }
         }
     }
 
@@ -45,6 +49,7 @@ abstract class FaceBaseActivity : AppCompatActivity() {
         super.onSaveInstanceState(bundle)
         bundle.putBoolean(Constants.EXTRA_KEY_LAUNCHED_CONFIRM, mLaunchedConfirmLock)
         bundle.putByteArray(Constants.EXTRA_KEY_CHALLENGE_TOKEN, mToken)
+        bundle.putInt(Intent.EXTRA_USER_ID, mUserId)
     }
 
     protected fun parseIntent(intent: Intent) {

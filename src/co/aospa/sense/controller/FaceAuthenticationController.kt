@@ -22,31 +22,32 @@ open class FaceAuthenticationController(
     mContext: Context,
     private var mCallback: ServiceCallback?
 ) {
-    private val mHandler: Handler? = Handler(Looper.getMainLooper(), HandlerCallback())
+    private val mLock = Any()
+    private val mHandler: Handler = Handler(Looper.getMainLooper(), HandlerCallback())
     private val mCameraListener: CameraListener = object :
         CameraListener {
         override fun onComplete(obj: Any?) {
-            mHandler!!.sendEmptyMessage(MSG_CAMERA_STATE_UPDATE)
+            mHandler.sendEmptyMessage(MSG_CAMERA_STATE_UPDATE)
         }
 
         override fun onError(e: Exception?) {
-            mHandler!!.sendEmptyMessage(MSG_CAMERA_ERROR)
+            mHandler.sendEmptyMessage(MSG_CAMERA_ERROR)
         }
     }
     private val mCameraId: Int = CameraUtil.getCameraId(mContext)
     private var mErrorCallbackListener =
         object : CameraEventListener {
             override fun onEventCallback(data: Int, value: Any?) {
-                mHandler!!.sendEmptyMessage(
-                    MSG_CAMERA_ERROR
-                )
+                mHandler.sendEmptyMessage(MSG_CAMERA_ERROR)
             }
         }
     private var mCameraParams: Camera.Parameters? = null
     private val mReadParamListener =
         object : CameraEventListener {
             override fun onEventCallback(data: Int, value: Any?) {
-                mCameraParams = value as Camera.Parameters
+                synchronized(mLock) {
+                    mCameraParams = value as Camera.Parameters
+                }
             }
         }
     private var mCameraState = CameraState.CAMERA_IDLE
@@ -56,75 +57,89 @@ open class FaceAuthenticationController(
     private val mByteBufferListener =
         object : CameraEventListener {
             override fun onEventCallback(data: Int, value: Any?) {
-                if (!mComparing) {
-                    mComparing = true
+                val shouldDispatch = synchronized(mLock) {
+                    if (!mStop && !mComparing) {
+                        mComparing = true
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (shouldDispatch) {
                     if (Util.IS_DEBUG_LOGGING) {
                         Log.d(TAG, "Camera frame arrival")
                     }
-                    val obtain = Message.obtain(mFaceUnlockHandler, MSG_FACE_UNLOCK_COMPARE)
+                    val handler = mFaceUnlockHandler ?: return
+                    val obtain = Message.obtain(handler, MSG_FACE_UNLOCK_COMPARE)
                     obtain.obj = value
-                    mFaceUnlockHandler!!.sendMessage(obtain)
+                    handler.sendMessage(obtain)
                 }
             }
         }
     private var mFrame: ByteBuffer? = null
     private var mPreviewSize: Camera.Size? = null
+    @Volatile
     private var mStop = false
     private var mTexture: SurfaceTexture? = null
+
     fun start() {
         Log.i(TAG, "start enter")
-        mHandler!!.sendEmptyMessageDelayed(MSG_CAMERA_OPEN, 0)
+        mHandler.sendEmptyMessageDelayed(MSG_CAMERA_OPEN, 0)
     }
 
     private fun handleCameraOpen() {
         Log.i(TAG, "start enter")
         if (mCameraId == -1) {
             Log.d(TAG, "No front camera, stop face unlock")
+            mHandler.sendEmptyMessage(MSG_CAMERA_ERROR)
             return
         }
-        initWorkHandler()
-        CameraService.openCamera(mCameraId, mErrorCallbackListener, mCameraListener)
-        mCameraState = CameraState.CAMERA_OPENED
-        resetTimeout(0L)
-        mStop = false
+        synchronized(mLock) {
+            if (mStop) return
+            initWorkHandler()
+            CameraService.openCamera(mCameraId, mErrorCallbackListener, mCameraListener)
+            mCameraState = CameraState.CAMERA_OPENED
+            resetTimeout(0L)
+            mStop = false
+        }
         Log.i(TAG, "start exit")
     }
 
     private fun stopSelf() {
-        mHandler!!.post { stop() }
+        mHandler.post { stop() }
     }
 
     fun stop() {
         Log.i(TAG, "stop enter")
-        if (mFaceUnlockHandler != null) {
-            mFaceUnlockHandler!!.removeMessages(MSG_FACE_UNLOCK_COMPARE)
-            mFaceUnlockHandler!!.removeMessages(MSG_FACE_UNLOCK_DETECT_AREA)
-        }
-        if (mHandler != null) {
-            mHandler.removeMessages(MSG_CAMERA_OPEN)
-            mHandler.removeMessages(MSG_TIME_OUT_NO_FACE)
-            mHandler.removeMessages(MSG_TIME_OUT_WITH_FACE)
-        }
-        CameraService.clearQueue()
-        if (mCameraState == CameraState.CAMERA_PREVIEW_STARTED) {
-            CameraService.addCallbackBuffer(null, null)
+        synchronized(mLock) {
+            mStop = true
+            mFaceUnlockHandler?.removeCallbacksAndMessages(null)
+            mHandler.removeCallbacksAndMessages(null)
+            CameraService.clearQueue()
+            if (mCameraState == CameraState.CAMERA_PREVIEW_STARTED) {
+                CameraService.addCallbackBuffer(null, null)
+                mFrame = null
+                mCameraState = CameraState.CAMERA_PREVIEW_STOPPING
+                CameraService.stopPreview(null)
+                CameraService.closeCamera(null)
+            } else if (mCameraState != CameraState.CAMERA_IDLE) {
+                CameraService.closeCamera(null)
+            }
+            mTexture?.release()
+            mTexture = null
+            mCameraState = CameraState.CAMERA_IDLE
+            mCameraParams = null
+            mPreviewSize = null
             mFrame = null
-            mCameraState = CameraState.CAMERA_PREVIEW_STOPPING
-            CameraService.stopPreview(null)
-            CameraService.closeCamera(null)
-        } else if (mCameraState != CameraState.CAMERA_IDLE) {
-            CameraService.closeCamera(null)
-        }
-        mCallback = null
-        mStop = true
-        if (!mCompareSuccess) {
+            mComparing = false
+            mCallback = null
             mCompareSuccess = false
         }
         Log.i(TAG, "stop exit")
     }
 
     private fun resetTimeout(timeout: Long) {
-        mHandler!!.removeMessages(MSG_TIME_OUT_NO_FACE)
+        mHandler.removeMessages(MSG_TIME_OUT_NO_FACE)
         mHandler.removeMessages(MSG_TIME_OUT_WITH_FACE)
         mHandler.sendEmptyMessageDelayed(
             MSG_TIME_OUT_NO_FACE,
@@ -142,42 +157,51 @@ open class FaceAuthenticationController(
             mFaceUnlockThread!!.priority = Process.THREAD_PRIORITY_BACKGROUND
             mFaceUnlockThread!!.start()
         }
-        mFaceUnlockHandler = FaceHandler(
-            mFaceUnlockThread!!.looper
-        )
+        mFaceUnlockHandler = FaceHandler(mFaceUnlockThread!!.looper)
     }
 
     private fun handleCameraStateUpdate() {
-        if (!mStop) {
-            when (CameraStateOrdinal.STATE[mCameraState.ordinal]) {
-                1 -> {
+        synchronized(mLock) {
+            if (mStop) return
+            when (mCameraState) {
+                CameraState.CAMERA_OPENED -> {
                     mCameraState = CameraState.CAMERA_PARAM_READ
                     CameraService.readParameters(mReadParamListener, mCameraListener)
                 }
-                2 -> {
+                CameraState.CAMERA_PARAM_READ -> {
+                    val params = mCameraParams ?: run {
+                        mHandler.sendEmptyMessage(MSG_CAMERA_ERROR)
+                        return
+                    }
                     mCameraState = CameraState.CAMERA_PARAM_SET
-                    mPreviewSize = CameraUtil.getBestPreviewSize(mCameraParams, 480, 640)
-                    val width = mPreviewSize!!.width
-                    val height = mPreviewSize!!.height
-                    mCameraParams!!.setPreviewSize(width, height)
-                    mCameraParams!!.previewFormat = ImageFormat.NV21
+                    val previewSize = CameraUtil.getBestPreviewSize(params, 480, 640)
+                    mPreviewSize = previewSize
+                    val width = previewSize.width
+                    val height = previewSize.height
+                    params.setPreviewSize(width, height)
+                    params.previewFormat = ImageFormat.NV21
                     mFrame = ByteBuffer.allocateDirect(getPreviewBufferSize(width, height))
                     CameraService.writeParameters(mCameraListener)
-                    Log.d(TAG, "preview size " + mPreviewSize!!.height + " " + mPreviewSize!!.width)
-                    mFaceUnlockHandler!!.sendEmptyMessage(MSG_FACE_UNLOCK_DETECT_AREA)
+                    Log.d(TAG, "preview size ${previewSize.height} ${previewSize.width}")
+                    mFaceUnlockHandler?.sendEmptyMessage(MSG_FACE_UNLOCK_DETECT_AREA)
                 }
-                3 -> {
+                CameraState.CAMERA_PARAM_SET -> {
+                    val frame = mFrame ?: run {
+                        mHandler.sendEmptyMessage(MSG_CAMERA_ERROR)
+                        return
+                    }
                     mCameraState = CameraState.CAMERA_PREVIEW_STARTED
                     if (mTexture == null) {
                         mTexture = SurfaceTexture(10)
                     }
-                    CameraService.addCallbackBuffer(mFrame!!.array(), null)
+                    CameraService.addCallbackBuffer(frame.array(), null)
                     CameraService.setPreviewCallback(mByteBufferListener, true, null)
                     CameraService.startPreview(mTexture, mCameraListener)
                 }
-                4 -> {
+                CameraState.CAMERA_PREVIEW_STOPPING -> {
                     CameraService.closeCamera(null)
                 }
+                else -> {}
             }
         }
     }
@@ -197,42 +221,23 @@ open class FaceAuthenticationController(
         fun setDetectArea(size: Camera.Size?)
     }
 
-    internal object CameraStateOrdinal {
-        val STATE = IntArray(CameraState.values().size)
-
-        init {
-            STATE[CameraState.CAMERA_OPENED.ordinal] = 1
-            STATE[CameraState.CAMERA_PARAM_READ.ordinal] = 2
-            STATE[CameraState.CAMERA_PARAM_SET.ordinal] = 3
-            try {
-                STATE[CameraState.CAMERA_PREVIEW_STOPPING.ordinal] = 4
-            } catch (ignored: NoSuchFieldError) {
-            }
-        }
-    }
-
     internal inner class HandlerCallback : Handler.Callback {
         override fun handleMessage(message: Message): Boolean {
             if (Util.IS_DEBUG_LOGGING) {
                 Log.i(TAG, "handleMessage : $message")
             }
             if (message.what == MSG_TIME_OUT_NO_FACE || message.what == MSG_TIME_OUT_WITH_FACE) {
-                var shouldTimeout = false
+                val shouldTimeout = message.what == MSG_TIME_OUT_WITH_FACE
                 if (Util.IS_DEBUG_LOGGING) {
                     Log.d(TAG, "timeout, sendBroadcast faceId stop")
                 }
+                val callback = synchronized(mLock) { mCallback }
                 stopSelf()
-                if (mCallback != null) {
-                    if (message.what == MSG_TIME_OUT_WITH_FACE) {
-                        shouldTimeout = true
-                    }
-                    mCallback!!.onTimeout(shouldTimeout)
-                }
+                callback?.onTimeout(shouldTimeout)
             } else if (message.what == MSG_CAMERA_ERROR) {
+                val callback = synchronized(mLock) { mCallback }
                 stopSelf()
-                if (mCallback != null) {
-                    mCallback!!.onCameraError()
-                }
+                callback?.onCameraError()
             } else if (message.what == MSG_CAMERA_STATE_UPDATE) {
                 handleCameraStateUpdate()
             } else if (message.what == MSG_CAMERA_OPEN) {
@@ -250,28 +255,43 @@ open class FaceAuthenticationController(
                 Log.i(TAG, "FaceHandler handle msg : $message")
             }
             if (message.what == MSG_FACE_UNLOCK_COMPARE) {
-                val byteBuffer = message.obj as ByteBuffer
-                var result = 0
-                if (mCallback != null) {
-                    result = mCallback!!.handlePreviewData(
-                        byteBuffer.array(),
-                        mPreviewSize!!.width,
-                        mPreviewSize!!.height
-                    )
+                val (callback, previewSize) = synchronized(mLock) {
+                    if (mStop) return
+                    mCallback to mPreviewSize
                 }
+                val byteBuffer = message.obj as? ByteBuffer ?: return
+                if (callback == null || previewSize == null) {
+                    return
+                }
+                val result = callback.handlePreviewData(
+                    byteBuffer.array(),
+                    previewSize.width,
+                    previewSize.height
+                )
                 if (result == 0) {
-                    mCompareSuccess = true
+                    synchronized(mLock) {
+                        mCompareSuccess = true
+                    }
                     return
                 }
                 if (result != MSG_UNLOCK_FACE_NOT_FOUND) {
-                    mHandler!!.removeMessages(MSG_TIME_OUT_NO_FACE)
+                    mHandler.removeMessages(MSG_TIME_OUT_NO_FACE)
                 }
-                if (mFrame != null) {
-                    CameraService.addCallbackBuffer(mFrame!!.array(), null)
-                    mComparing = false
+                synchronized(mLock) {
+                    val frame = mFrame
+                    if (!mStop && frame != null) {
+                        CameraService.addCallbackBuffer(frame.array(), null)
+                        mComparing = false
+                    }
                 }
-            } else if (message.what == MSG_FACE_UNLOCK_DETECT_AREA && mCallback != null) {
-                mCallback!!.setDetectArea(mPreviewSize)
+            } else if (message.what == MSG_FACE_UNLOCK_DETECT_AREA) {
+                val (callback, previewSize) = synchronized(mLock) {
+                    if (mStop) return
+                    mCallback to mPreviewSize
+                }
+                if (callback != null && previewSize != null) {
+                    callback.setDetectArea(previewSize)
+                }
             }
         }
     }
@@ -289,5 +309,4 @@ open class FaceAuthenticationController(
         private val TAG = FaceAuthenticationController::class.java.simpleName
         private var mFaceUnlockThread: HandlerThread? = null
     }
-
 }

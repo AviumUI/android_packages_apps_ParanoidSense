@@ -48,6 +48,7 @@ class OpenCameraCallable(
             setErrorCallback(cameraData.mCamera)
         } catch (e: RuntimeException) {
             if (Util.IS_DEBUG_LOGGING) Log.e(tag, "fail to connect Camera", e)
+            throw e
         }
     }
 
