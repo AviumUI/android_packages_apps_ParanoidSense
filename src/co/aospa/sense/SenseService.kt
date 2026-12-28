@@ -54,9 +54,13 @@ class SenseService : Service() {
     private var mOnLockoutTimer = false
     private var mUserUnlocked = false
     private var mIsAuthenticated = false
+    private var mAvailabilityCallbackRegistered = false
+    private var mReceiverRegistered = false
+    private var mWorkThread: HandlerThread? = null
 
     private val mLockoutLock = Any()
     private val mAuthErrorLock = Any()
+    private val mControllerLock = Any()
 
     private val mReceiver: BroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -85,9 +89,17 @@ class SenseService : Service() {
         object : CameraManager.AvailabilityCallback() {
             override fun onCameraAvailable(cameraId: String) {
                 super.onCameraAvailable(cameraId)
-                if (mCameraId == cameraId.toInt() && mIsAuthenticated) {
-                    mCameraManager!!.unregisterAvailabilityCallback(this)
-                    mIsAuthenticated = false
+                val parsedId = cameraId.toIntOrNull() ?: return
+                val shouldNotify = synchronized(mControllerLock) {
+                    if (mCameraId == parsedId && mIsAuthenticated) {
+                        unregisterCameraAvailabilityCallbackLocked()
+                        mIsAuthenticated = false
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (shouldNotify) {
                     onAuthenticated()
                 }
             }
@@ -96,6 +108,27 @@ class SenseService : Service() {
                 super.onCameraUnavailable(cameraId)
             }
         }
+
+    private fun registerCameraAvailabilityCallbackLocked() {
+        if (!mAvailabilityCallbackRegistered) {
+            try {
+                mCameraManager?.registerAvailabilityCallback(mCameraAvailabilityCallback, mWorkHandler)
+                mAvailabilityCallbackRegistered = true
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to register camera availability callback", e)
+            }
+        }
+    }
+
+    private fun unregisterCameraAvailabilityCallbackLocked() {
+        if (mAvailabilityCallbackRegistered) {
+            mAvailabilityCallbackRegistered = false
+            try {
+                mCameraManager?.unregisterAvailabilityCallback(mCameraAvailabilityCallback)
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     private val mCameraAuthControllerCallback: FaceAuthenticationController.ServiceCallback =
         object : FaceAuthenticationController.ServiceCallback {
@@ -110,15 +143,16 @@ class SenseService : Service() {
                             " run: fake = " + imageData[0] + ", low = " + imageData[1] +
                             ", compare score:" + imageData[2] + " live score:" + imageData[3].toDouble() / 100.0
                 )
-                synchronized(this) {
-                    if (mCameraAuthController == null) {
-                        return -1
-                    }
+                val controllerToStop = synchronized(mControllerLock) {
+                    val controller = mCameraAuthController ?: return -1
                     if (result == 0) {
                         mIsAuthenticated = true
-                        mCameraAuthController!!.stop()
+                        controller
+                    } else {
+                        null
                     }
                 }
+                controllerToStop?.stop()
                 return result
             }
 
@@ -182,34 +216,35 @@ class SenseService : Service() {
                 mImage,
                 imageData
             )
-            synchronized(this) {
+            val enrollToken = synchronized(mControllerLock) {
                 if (mCameraEnrollController == null) {
                     return -1
                 }
-                try {
-                    val faceIds = imageData[0] + 1
-                    if (result == 0) {
-                        val faceId: Int =
-                            mPreferenceHelper!!.getIntValueByKey(Constants.SHARED_KEY_FACE_ID)
-                        if (faceId > 0) {
-                            mVendorImpl!!.deleteFeature(faceId)
-                        }
-                        mPreferenceHelper!!.saveIntValue(Constants.SHARED_KEY_FACE_ID, faceIds)
-                        mPreferenceHelper!!.saveByteArrayValue(
-                            Constants.SHARED_KEY_ENROLL_TOKEN,
-                            mEnrollToken
-                        )
-                        Util.setFaceUnlockAvailable(applicationContext)
-                        stopEnroll()
-                        mSenseReceiver?.onEnrollResult(faceIds, mUserId, 0)
-                    } else if (result == 19) {
-                        mSenseReceiver?.onEnrollResult(faceIds, mUserId, 1)
-                    }
-                } catch (e: RemoteException) {
-                    e.printStackTrace()
-                }
-                return result
+                mEnrollToken
             }
+            try {
+                val faceIds = imageData[0] + 1
+                if (result == 0) {
+                    val faceId: Int =
+                        mPreferenceHelper!!.getIntValueByKey(Constants.SHARED_KEY_FACE_ID)
+                    if (faceId > 0) {
+                        mVendorImpl!!.deleteFeature(faceId - 1)
+                    }
+                    mPreferenceHelper!!.saveIntValue(Constants.SHARED_KEY_FACE_ID, faceIds)
+                    mPreferenceHelper!!.saveByteArrayValue(
+                        Constants.SHARED_KEY_ENROLL_TOKEN,
+                        enrollToken
+                    )
+                    Util.setFaceUnlockAvailable(applicationContext)
+                    stopEnroll()
+                    mSenseReceiver?.onEnrollResult(faceIds, mUserId, 0)
+                } else if (result == 19) {
+                    mSenseReceiver?.onEnrollResult(faceIds, mUserId, 1)
+                }
+            } catch (e: RemoteException) {
+                e.printStackTrace()
+            }
+            return result
         }
 
         override fun setDetectArea(size: Camera.Size?) {
@@ -252,6 +287,7 @@ class SenseService : Service() {
         mService = SenseServiceWrapper()
         val handlerThread = HandlerThread(TAG, -2)
         handlerThread.start()
+        mWorkThread = handlerThread
         mWorkHandler = FaceHandler(handlerThread.looper)
         mPreferenceHelper = PreferenceHelper(this)
         mVendorImpl = VendorImpl(this)
@@ -277,18 +313,34 @@ class SenseService : Service() {
         intentFilter.addAction(Intent.ACTION_USER_PRESENT)
         intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
         registerReceiver(mReceiver, intentFilter, Context.RECEIVER_NOT_EXPORTED)
+        mReceiverRegistered = true
         if (Util.IS_DEBUG_LOGGING) {
             Log.d(TAG, "OnCreate end")
         }
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         if (Util.IS_DEBUG_LOGGING) {
             Log.d(TAG, "onDestroy")
         }
-        mVendorImpl!!.release()
-        unregisterReceiver(mReceiver)
+        stopCurrentWork()
+        synchronized(mControllerLock) {
+            unregisterCameraAvailabilityCallbackLocked()
+        }
+        cancelIdleTimer()
+        cancelLockoutTimer()
+        mWorkHandler?.removeCallbacksAndMessages(null)
+        mWorkThread?.quitSafely()
+        mWorkThread = null
+        mVendorImpl?.release()
+        if (mReceiverRegistered) {
+            mReceiverRegistered = false
+            try {
+                unregisterReceiver(mReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        super.onDestroy()
     }
 
     private fun onAuthenticated() {
@@ -308,18 +360,26 @@ class SenseService : Service() {
     }
 
     private fun stopEnroll() {
-        mCameraEnrollController?.stop(mCameraEnrollServiceCallback)
-        mCameraEnrollController = null
-        mEnrollToken = null
-        mVendorImpl!!.saveFeatureStop()
+        val controller = synchronized(mControllerLock) {
+            val current = mCameraEnrollController
+            mCameraEnrollController = null
+            mEnrollToken = null
+            current
+        }
+        controller?.stop(mCameraEnrollServiceCallback)
+        mVendorImpl?.saveFeatureStop()
     }
 
     private fun stopAuthentication() {
-        synchronized(this) {
-            mCameraAuthController?.stop()
+        val controller = synchronized(mControllerLock) {
+            val current = mCameraAuthController
             mCameraAuthController = null
+            mIsAuthenticated = false
+            unregisterCameraAvailabilityCallbackLocked()
+            current
         }
-        mVendorImpl!!.compareStop()
+        controller?.stop()
+        mVendorImpl?.compareStop()
     }
 
     private fun stopCurrentWork() {
@@ -449,7 +509,9 @@ class SenseService : Service() {
                     e.printStackTrace()
                 }
             } else {
-                mEnrollToken = cryptoToken
+                synchronized(mControllerLock) {
+                    mEnrollToken = cryptoToken
+                }
                 val faceId: Int = mPreferenceHelper!!.getIntValueByKey(Constants.SHARED_KEY_FACE_ID)
                 if (faceId > 0) {
                     mVendorImpl!!.deleteFeature(faceId - 1)
@@ -459,12 +521,13 @@ class SenseService : Service() {
                 resetLockoutCount()
                 mWorkHandler!!.post {
                     mVendorImpl!!.saveFeatureStart()
-                    synchronized(this) {
+                    val controller = synchronized(mControllerLock) {
                         if (mCameraEnrollController == null) {
                             mCameraEnrollController = FaceEnrollController.instance
                         }
-                        mCameraEnrollController?.start(mCameraEnrollServiceCallback, 0)
+                        mCameraEnrollController
                     }
+                    controller?.start(mCameraEnrollServiceCallback, 0)
                 }
             }
         }
@@ -487,7 +550,6 @@ class SenseService : Service() {
         }
 
         override fun authenticate(operationId: Long) {
-            mCameraManager!!.registerAvailabilityCallback(mCameraAvailabilityCallback, mWorkHandler)
             if (Util.IS_DEBUG_LOGGING) Log.d(TAG, "authenticate")
             if (!Util.isFaceUnlockAvailable(this@SenseService) ||
                 ContextCompat.checkSelfPermission(
@@ -511,17 +573,19 @@ class SenseService : Service() {
             } else {
                 mWorkHandler!!.post {
                     mVendorImpl!!.compareStart()
-                    synchronized(this) {
-                        if (mCameraAuthController == null) {
-                            mCameraAuthController = FaceAuthenticationController(
-                                this@SenseService,
-                                mCameraAuthControllerCallback
-                            )
-                        } else {
-                            mCameraAuthController!!.stop()
-                        }
-                        mCameraAuthController!!.start()
+                    val (previous, current) = synchronized(mControllerLock) {
+                        mIsAuthenticated = false
+                        registerCameraAvailabilityCallbackLocked()
+                        val prev = mCameraAuthController
+                        val next = FaceAuthenticationController(
+                            this@SenseService,
+                            mCameraAuthControllerCallback
+                        )
+                        mCameraAuthController = next
+                        prev to next
                     }
+                    previous?.stop()
+                    current.start()
                 }
             }
         }
@@ -533,7 +597,9 @@ class SenseService : Service() {
                 if (!(biometricId == 0 || faceId == biometricId)) {
                     Log.e(TAG, "Removing biometricId: $biometricId")
                 }
-                mVendorImpl!!.deleteFeature(faceId - 1)
+                if (faceId > 0) {
+                    mVendorImpl!!.deleteFeature(faceId - 1)
+                }
                 mPreferenceHelper!!.removeSharePreferences(Constants.SHARED_KEY_FACE_ID)
                 mPreferenceHelper!!.removeSharePreferences(Constants.SHARED_KEY_ENROLL_TOKEN)
                 Util.setFaceUnlockAvailable(applicationContext)

@@ -45,14 +45,6 @@ class StartPreviewCallable : CameraCallable {
         }
     }
 
-    override fun callback(callableReturn: CallableReturn) {
-        val listener: CameraListener? = mCameraListener.get()
-        if (callableReturn.exception != null
-        ) {
-            listener!!.onError(callableReturn.exception)
-        }
-    }
-
     override val tag: String?
         get() = StartPreviewCallable::class.java.simpleName
 

@@ -3,6 +3,7 @@ package co.aospa.sense.activities
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.hardware.Camera
 import android.hardware.face.FaceManager
@@ -76,7 +77,7 @@ open class EnrollActivity : FaceBaseActivity() {
                         mSurfaceView!!.setProgress(mProgress)
                     }
                     if (errorString != 0) {
-                        mEnrollVendorMessage!!.setText(errorString)
+                        mEnrollVendorMessage?.setText(errorString)
                     }
                 }
             }
@@ -142,7 +143,7 @@ open class EnrollActivity : FaceBaseActivity() {
             override fun onEnrollmentHelp(helpMessageId: Int, charSequence: CharSequence) {
                 runOnUiThread {
                     if (!TextUtils.isEmpty(charSequence)) {
-                        mEnrollVendorMessage!!.text = charSequence
+                        mEnrollVendorMessage?.text = charSequence
                     }
                 }
             }
@@ -164,6 +165,12 @@ open class EnrollActivity : FaceBaseActivity() {
 
     override fun onCreate(bundle: Bundle?) {
         super.onCreate(bundle)
+
+        if (mToken == null || mToken!!.isEmpty()) {
+            Log.w(TAG, "Missing challenge token, finishing EnrollActivity")
+            finish()
+            return
+        }
 
         setTheme(ThemeHelper.getSuwDefaultTheme(applicationContext))
         ThemeHelper.trySetDynamicColor(this)
@@ -196,39 +203,32 @@ open class EnrollActivity : FaceBaseActivity() {
     }
 
     private fun init() {
+        val token = mToken
+        if (token == null || token.isEmpty()) {
+            finish()
+            return
+        }
         setContentView(R.layout.face_enroll)
         setHeaderText(R.string.face_enroll_title)
         getLayout().setDescriptionText(R.string.face_enroll_description)
         mSurfaceView = findViewById(R.id.camera_surface)
+        mEnrollVendorMessage = findViewById(R.id.face_vendor_message)
         mProgress = 0.0f
         mSurfaceView?.setProgress(0.0f)
-        /**mSurfaceView.postDelayed(new Runnable() {
-         * @Override
-         * public void run() {
-         * if (mIsFaceDetected) {
-         * mProgress += 5.0f;
-         * }
-         * if (mProgress < 60.0f) {
-         * mSurfaceView.setProgress(mProgress);
-         * mSurfaceView.postDelayed(this, 500);
-         * }
-         * }
-         * }, 500); */
         if (mEnrollController == null) {
             mEnrollController = FaceEnrollController.instance
             mEnrollController?.setSurfaceHolder(mSurfaceView?.holder)
         }
-        if (mToken != null && mToken!!.isNotEmpty()) {
-            mFaceManager!!.enroll(
-                Util.getUserId(this),
-                mToken,
-                mEnrollmentCancel,
-                mEnrollmentCallback,
-                intArrayOf(1)
-            )
-        }
-        mEnrollController!!.start(mCameraCallback, 15000)
-        mEnrollVendorMessage = findViewById(R.id.face_vendor_message)
+        mEnrollmentCancel = CancellationSignal()
+        val enrollUserId = if (mUserId != UserHandle.USER_NULL) mUserId else Util.getUserId(this)
+        mFaceManager?.enroll(
+            enrollUserId,
+            token,
+            mEnrollmentCancel,
+            mEnrollmentCallback,
+            intArrayOf(1)
+        )
+        mEnrollController?.start(mCameraCallback, 15000)
     }
 
     override fun getLayout(): GlifLayout {
@@ -316,16 +316,17 @@ open class EnrollActivity : FaceBaseActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 0) {
+        if (requestCode == 0 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             synchronized(this) { mHasCameraPermission = true }
-        } else if (!ActivityCompat.shouldShowRequestPermissionRationale(
-                this,
-                Manifest.permission.CAMERA
-            )
-        ) {
-            Toast.makeText(this@EnrollActivity, "Missing camera permission", Toast.LENGTH_SHORT)
-                .show()
         } else {
+            if (!ActivityCompat.shouldShowRequestPermissionRationale(
+                    this,
+                    Manifest.permission.CAMERA
+                )
+            ) {
+                Toast.makeText(this@EnrollActivity, "Missing camera permission", Toast.LENGTH_SHORT)
+                    .show()
+            }
             finish()
         }
     }

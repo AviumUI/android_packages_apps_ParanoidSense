@@ -18,14 +18,29 @@ class CircleSurfaceView : SurfaceView {
 
     private var mProgressAnimator: ValueAnimator? = null
     private var mProgress = 0.0f
+    private val mRectF = RectF()
+    private val mPaint = Paint().apply { isAntiAlias = true }
+    private val mClipPath = Path()
+    private val mTrackColor: Int
+    private val mProgressColor: Int
 
-    constructor(context: Context?) : super(context) {}
-    constructor(context: Context?, attributeSet: AttributeSet?) : super(context, attributeSet) {}
+    constructor(context: Context?) : super(context) {
+        mTrackColor = this.context.getColor(R.color.theme_accent_200)
+        mProgressColor = this.context.getColor(R.color.theme_accent_primary)
+    }
+
+    constructor(context: Context?, attributeSet: AttributeSet?) : super(context, attributeSet) {
+        mTrackColor = this.context.getColor(R.color.theme_accent_200)
+        mProgressColor = this.context.getColor(R.color.theme_accent_primary)
+    }
+
     constructor(context: Context?, attributeSet: AttributeSet?, defStyleAttr: Int) : super(
         context,
         attributeSet,
         defStyleAttr
     ) {
+        mTrackColor = this.context.getColor(R.color.theme_accent_200)
+        mProgressColor = this.context.getColor(R.color.theme_accent_primary)
     }
 
     fun setProgress(progress: Float) {
@@ -52,26 +67,29 @@ class CircleSurfaceView : SurfaceView {
         }
     }
 
+    override fun onDetachedFromWindow() {
+        mProgressAnimator?.cancel()
+        mProgressAnimator = null
+        super.onDetachedFromWindow()
+    }
+
     override fun draw(canvas: Canvas) {
-        val measuredWidth = (measuredWidth / 2).toFloat()
-        val measuredHeight = (measuredHeight / 2).toFloat()
-        val min = measuredWidth.coerceAtMost(measuredHeight)
-        val rectF = RectF(
-            measuredWidth - min,
-            measuredHeight - min,
-            measuredWidth + min,
-            measuredHeight + min
+        val centerX = (measuredWidth / 2).toFloat()
+        val centerY = (measuredHeight / 2).toFloat()
+        val radius = centerX.coerceAtMost(centerY)
+        mRectF.set(
+            centerX - radius,
+            centerY - radius,
+            centerX + radius,
+            centerY + radius
         )
-        val paint = Paint()
-        paint.isAntiAlias = true
-        paint.color = context.getColor(R.color.theme_accent_200)
-        canvas.drawArc(rectF, 270.0f, 360.0f, true, paint)
-        paint.color = context.getColor(R.color.theme_accent_primary)
-        canvas.drawArc(rectF, 270.0f, mProgress * 3.6f, true, paint)
-        val path = Path()
-        path.addCircle(measuredWidth, measuredHeight, min * 0.95f, Path.Direction.CCW)
-        canvas.clipPath(path)
+        mPaint.color = mTrackColor
+        canvas.drawArc(mRectF, 270.0f, 360.0f, true, mPaint)
+        mPaint.color = mProgressColor
+        canvas.drawArc(mRectF, 270.0f, mProgress * 3.6f, true, mPaint)
+        mClipPath.reset()
+        mClipPath.addCircle(centerX, centerY, radius * 0.95f, Path.Direction.CCW)
+        canvas.clipPath(mClipPath)
         super.draw(canvas)
-        invalidate()
     }
 }

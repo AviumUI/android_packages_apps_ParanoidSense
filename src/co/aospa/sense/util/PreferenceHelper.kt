@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.preference.PreferenceManager
 import android.text.TextUtils
+import android.util.Base64
 
 class PreferenceHelper(context: Context) {
 
@@ -52,15 +53,24 @@ class PreferenceHelper(context: Context) {
     @SuppressLint("ApplySharedPref")
     fun saveByteArrayValue(key: String?, value: ByteArray?) {
         val edit = PreferenceManager.getDefaultSharedPreferences(mContext).edit()
-        edit.putString(key, String(value!!))
+        if (value == null) {
+            edit.remove(key)
+        } else {
+            edit.putString(key, Base64.encodeToString(value, Base64.NO_WRAP))
+        }
         edit.commit()
     }
 
     fun getByteArrayValueByKey(key: String?): ByteArray? {
         val string = PreferenceManager.getDefaultSharedPreferences(mContext).getString(key, null)
-        return if (TextUtils.isEmpty(string)) {
-            null
-        } else string!!.toByteArray()
+        if (TextUtils.isEmpty(string)) {
+            return null
+        }
+        return try {
+            Base64.decode(string, Base64.NO_WRAP)
+        } catch (_: IllegalArgumentException) {
+            string!!.toByteArray()
+        }
     }
 
     fun getBooleanValueByKey(key: String?): Boolean {
