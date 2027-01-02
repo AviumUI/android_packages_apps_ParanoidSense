@@ -67,9 +67,13 @@ class PreferenceHelper(context: Context) {
             return null
         }
         return try {
-            Base64.decode(string, Base64.NO_WRAP)
+            val decoded = Base64.decode(string, Base64.NO_WRAP)
+            if (decoded.size >= 69) decoded else ByteArray(0)
         } catch (_: IllegalArgumentException) {
-            string!!.toByteArray()
+            // Legacy versions stored ByteArray.toString() ("[B@..."), which is not a valid
+            // 69-byte hw_auth_token_t. Return empty bytes to keep enrollment state valid
+            // without crashing Keystore token parsing.
+            ByteArray(0)
         }
     }
 
